@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:smart_frame_gate/views/home_view.dart';
 
 void main() {
   runApp(const MyApp());
 }
 
-//
+// My App Widget Have MaterialApp Design widgets
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -17,11 +18,3 @@ class MyApp extends StatelessWidget {
   }
 }
 
-class HomeView extends StatelessWidget {
-  const HomeView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Placeholder();
-  }
-}
