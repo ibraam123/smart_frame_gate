@@ -24,8 +24,7 @@ class _ModeContainerState extends State<ModeContainer> {
         });
       },
       child: Container(
-        height: 50,
-        padding: const EdgeInsets.symmetric(horizontal: 36),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: isOn ? AppConstants.primaryColor : AppConstants.offMode,
           borderRadius: BorderRadius.circular(10),
@@ -43,7 +42,7 @@ class _ModeContainerState extends State<ModeContainer> {
                 style: TextStyle(
                   color: isOn ? Colors.white : AppConstants.primaryColor,
                   fontWeight: FontWeight.bold,
-                  fontSize: 16,
+                  fontSize: 12,
                 ),
               ),
             ],

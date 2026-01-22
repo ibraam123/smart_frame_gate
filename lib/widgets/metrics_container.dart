@@ -3,23 +3,21 @@ import 'package:flutter/material.dart';
 import '../constants.dart';
 import 'one_metric.dart';
 
-class MetricsContainer extends StatefulWidget {
-  const MetricsContainer({super.key});
+class MetricsContainer extends StatelessWidget {
+  final double sharpness;
+  final double exposure;
+  final double motion;
+  final double fps;
 
-  @override
-  State<MetricsContainer> createState() => _MetricsContainerState();
-}
-
-class _MetricsContainerState extends State<MetricsContainer> {
-  double sharpness = 72.5;
-  double exposure = 18.2;
-  double motion = 8.0;
-  double fps = 27.3;
-  bool isAccepted = false;
-  int captured = 3;
+  const MetricsContainer({
+    super.key,
+    required this.sharpness,
+    required this.exposure,
+    required this.motion,
+    required this.fps,
+  });
 
   double _percentFromValue(double v) {
-    // normalize assuming a 0-100 scale (clamp to safe range)
     return (v.clamp(0, 100)) / 100;
   }
 
@@ -34,7 +32,7 @@ class _MetricsContainerState extends State<MetricsContainer> {
           horizontal: isNarrow ? 14 : 20,
           vertical: isNarrow ? 12 : 20,
         ),
-        margin: const EdgeInsets.symmetric(horizontal: 20),
+        width: double.infinity,
         decoration: BoxDecoration(
           color: AppConstants.metricsContainer,
           borderRadius: BorderRadius.circular(12),
@@ -50,52 +48,12 @@ class _MetricsContainerState extends State<MetricsContainer> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Header row with captured count and accept badge
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.photo_camera, size: 18, color: Colors.grey),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Captured: $captured',
-                      style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-                GestureDetector(
-                  onTap: () => setState(() => isAccepted = !isAccepted),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: isAccepted ? AppConstants.primaryColor : Colors.transparent,
-                      border: Border.all(color: AppConstants.primaryColor),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(isAccepted ? Icons.check_circle : Icons.check_circle_outline,
-                            size: 16, color: isAccepted ? Colors.white : AppConstants.primaryColor),
-                        const SizedBox(width: 6),
-                        Text(
-                          isAccepted ? 'Accepted' : 'Accept',
-                          style: TextStyle(
-                            color: isAccepted ? Colors.white : AppConstants.primaryColor,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              ],
-            ),
             const SizedBox(height: 14),
 
             // Responsive grid using Wrap with fixed child width
             Wrap(
               spacing: 20,
-              runSpacing: 12,
+              runSpacing: 6,
               children: [
                 SizedBox(
                   width: itemWidth,
@@ -145,4 +103,3 @@ class _MetricsContainerState extends State<MetricsContainer> {
     });
   }
 }
-

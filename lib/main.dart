@@ -1,7 +1,20 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:smart_frame_gate/views/home_view.dart';
 
-void main() {
+
+List<CameraDescription> cameras = [];
+
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    cameras = await availableCameras();
+  } catch (e) {
+    print('Error: $e');
+  }
+
   runApp(const MyApp());
 }
 
