@@ -1,3 +1,317 @@
+/*
+
+import 'dart:async';
+import 'dart:io';
+import 'package:camera/camera.dart';
+import '../camera_config.dart';
+import '../camera_errors.dart';
+import '../camera_state.dart';
+import '../frame_analyzer.dart';
+import '../frame_selector.dart';
+import '../image_coonverter.dart';
+import '../models/best_frame.dart';
+import '../models/frame_metrics.dart';
+
+class CameraService {
+  final CameraServiceConfig config;
+  final ImageConverter imageConverter;
+  final FrameAnalyzer frameAnalyzer;
+  final FrameSelector frameSelector;
+
+  CameraController? _controller;
+  List<CameraDescription>? _cameras;
+  CameraServiceState _state = CameraServiceState.uninitialized;
+
+  // Streams
+  final _metricsController = StreamController<FrameMetrics>.broadcast();
+  final _bestFramesController = StreamController<List<BestFrame>>.broadcast();
+  final _acceptedFramesController = StreamController<List<BestFrame>>.broadcast();
+  final _stateController = StreamController<CameraServiceStateChange>.broadcast();
+
+  // State management
+  Timer? _captureTimer;
+  bool _isBufferOverload = false;
+  late var _processingLock = Completer<void>()..complete();
+
+  CameraService({
+    CameraServiceConfig? config,
+    ImageConverter? imageConverter,
+    FrameAnalyzer? frameAnalyzer,
+  })  : config = config ?? const CameraServiceConfig(),
+        imageConverter = imageConverter ?? PlatformImageConverter(),
+        frameAnalyzer = frameAnalyzer ?? FrameAnalyzer(config: config ?? const CameraServiceConfig()),
+        frameSelector = FrameSelector(
+          maxFrames: config?.maxBestFrames ?? 10,
+        ) {
+    this.config.validate();
+  }
+
+  // Getters
+  Stream<FrameMetrics> get metricsStream => _metricsController.stream;
+  Stream<List<BestFrame>> get bestFramesStream => _bestFramesController.stream;
+  Stream<List<BestFrame>> get acceptedFramesStream => _acceptedFramesController.stream;
+  Stream<CameraServiceStateChange> get stateStream => _stateController.stream;
+
+  List<BestFrame> get bestFrames => frameSelector.bestFrames;
+  List<BestFrame> get acceptedFrames => frameSelector.acceptedFrames;
+  bool get isInitialized => _state == CameraServiceState.ready;
+  CameraServiceState get state => _state;
+  CameraController? get controller => _controller;
+
+  /// Initialize camera with specified lens direction
+  Future<void> initialize({
+    CameraLensDirection preferredLens = CameraLensDirection.back,
+  }) async {
+    await _transitionState(CameraServiceState.initializing);
+
+    try {
+      _cameras ??= await availableCameras();
+
+      if (_cameras?.isEmpty ?? true) {
+        throw CameraInitializationError('No cameras found');
+      }
+
+      final camera = _cameras!.firstWhere(
+            (c) => c.lensDirection == preferredLens,
+        orElse: () => _cameras!.first,
+      );
+
+      _controller = CameraController(
+        camera,
+        config.resolutionPreset,
+        imageFormatGroup: Platform.isAndroid
+            ? ImageFormatGroup.yuv420
+            : ImageFormatGroup.bgra8888,
+        enableAudio: false,
+      );
+
+      await _controller!.initialize();
+      await _transitionState(CameraServiceState.ready);
+    } catch (e, stackTrace) {
+      await _transitionState(
+        CameraServiceState.error,
+        reason: 'Initialization failed: ${e.toString()}',
+      );
+
+      if (e is CameraServiceError) rethrow;
+
+      throw CameraInitializationError(
+        'Failed to initialize camera: ${e.toString()}',
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  /// Start capturing frames for analysis
+  Future<void> startCaptureSession() async {
+    if (_state == CameraServiceState.streaming) {
+      return; // Already streaming
+    }
+
+    if (_state == CameraServiceState.disposed) {
+      throw StateError('Camera service has been disposed');
+    }
+
+    // Ensure initialized
+    if (_state != CameraServiceState.ready) {
+      await initialize();
+    }
+
+    await _transitionState(CameraServiceState.streaming);
+
+    try {
+      // Reset state
+      frameSelector.clear();
+      frameAnalyzer.dispose();
+      _isBufferOverload = false;
+
+      // Set up auto-stop timer
+      _captureTimer?.cancel();
+      _captureTimer = Timer(config.captureDuration, () {
+        _safeStopCaptureSession();
+      });
+
+      // Start image stream
+      await _startImageStream();
+
+    } catch (e) {
+      await _transitionState(
+        CameraServiceState.error,
+        reason: 'Failed to start capture: ${e.toString()}',
+      );
+
+      await _safeStopCaptureSession();
+      rethrow;
+    }
+  }
+
+  Future<void> _startImageStream() async {
+    // Ensure controller is not already streaming
+    if (_controller?.value.isStreamingImages ?? false) {
+      await _controller!.stopImageStream();
+      await Future.delayed(config.frameProcessingDelay);
+    }
+
+    await _controller!.startImageStream(_onImageFrame);
+  }
+
+  Future<void> _onImageFrame(CameraImage image) async {
+    // Skip if not streaming or buffer overloaded
+    if (_state != CameraServiceState.streaming || _isBufferOverload) {
+      return;
+    }
+
+    try {
+      // Use lock to prevent concurrent processing
+      await _processingLock.future;
+      final newLock = Completer<void>();
+      _processingLock = newLock;
+
+      await _transitionState(CameraServiceState.processing);
+
+      // Convert and analyze frame
+      final convertedImage = await imageConverter.convert(image);
+      if (convertedImage == null) return;
+
+      final metrics = await frameAnalyzer.analyze(convertedImage);
+
+      // Add to selector
+      final isAccepted = metrics.isAccepted;
+      final bestFrame = BestFrame(
+        metrics: metrics,
+        image: image,
+        timestamp: DateTime.now(),
+      );
+
+      frameSelector.addFrame(bestFrame, isAccepted);
+
+      // Emit metrics
+      if (!_metricsController.isClosed) {
+        _metricsController.add(metrics);
+      }
+
+      // Emit frame updates
+      _emitFrameUpdates();
+
+      await _transitionState(CameraServiceState.streaming);
+      newLock.complete();
+
+    } on BufferOverloadError {
+      _isBufferOverload = true;
+      await _recoverFromBufferOverload();
+    } catch (e) {
+      print('Error processing frame: $e');
+      // Release lock to allow further processing
+      if (!_processingLock.isCompleted) {
+        _processingLock.complete();
+      }
+    }
+  }
+
+  void _emitFrameUpdates() {
+    if (!_bestFramesController.isClosed) {
+      _bestFramesController.add(bestFrames);
+    }
+
+    if (!_acceptedFramesController.isClosed) {
+      _acceptedFramesController.add(acceptedFrames);
+    }
+  }
+
+  Future<void> _recoverFromBufferOverload() async {
+    print('Recovering from buffer overload...');
+
+    await _safeStopCaptureSession();
+    await Future.delayed(const Duration(seconds: 1));
+
+    _isBufferOverload = false;
+
+    // Optionally restart session
+    if (_state == CameraServiceState.ready) {
+      await startCaptureSession();
+    }
+  }
+
+  /// Stop capture session and save frames
+  Future<void> stopCaptureSession() async {
+    await _safeStopCaptureSession();
+  }
+
+  Future<void> _safeStopCaptureSession() async {
+    if (_state != CameraServiceState.streaming &&
+        _state != CameraServiceState.processing) {
+      return;
+    }
+
+    await _transitionState(CameraServiceState.stopping);
+
+    _captureTimer?.cancel();
+    _captureTimer = null;
+
+    try {
+      // Stop image stream if active
+      if (_controller?.value.isStreamingImages ?? false) {
+        await _controller!.stopImageStream();
+        await Future.delayed(config.frameProcessingDelay);
+      }
+    } catch (e) {
+      print('Error stopping image stream: $e');
+    }
+
+    // Release any processing lock
+    if (!_processingLock.isCompleted) {
+      _processingLock.complete();
+    }
+
+    _emitFrameUpdates();
+    await _transitionState(CameraServiceState.ready);
+  }
+
+  Future<void> _transitionState(
+      CameraServiceState newState, {
+        String? reason,
+      }) async {
+    if (_state == newState) return;
+
+    final previousState = _state;
+    _state = newState;
+
+    if (!_stateController.isClosed) {
+      _stateController.add(CameraServiceStateChange(
+        previousState: previousState,
+        currentState: newState,
+        reason: reason,
+      ));
+    }
+
+    print('Camera state: $previousState -> $newState ${reason ?? ''}');
+  }
+
+  /// Clean up all resources
+  Future<void> dispose() async {
+    if (_state == CameraServiceState.disposed) return;
+
+    await _transitionState(CameraServiceState.disposed);
+
+    // Stop everything first
+    await _safeStopCaptureSession();
+
+    // Close streams
+    await _metricsController.close();
+    await _bestFramesController.close();
+    await _acceptedFramesController.close();
+    await _stateController.close();
+
+    // Dispose dependencies
+    frameAnalyzer.dispose();
+    await _controller?.dispose();
+    _controller = null;
+
+    print('Camera service disposed');
+  }
+}
+*/
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../constants.dart';
-import 'one_metric.dart';
+import '../../constants.dart';
+import '../../models/metric.dart';
+import '../core/indicator/one_metric.dart';
 
 class MetricsContainer extends StatelessWidget {
   final double sharpness;
@@ -47,10 +48,7 @@ class MetricsContainer extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header row with captured count and accept badge
             const SizedBox(height: 14),
-
-            // Responsive grid using Wrap with fixed child width
             Wrap(
               spacing: 20,
               runSpacing: 6,
@@ -58,41 +56,49 @@ class MetricsContainer extends StatelessWidget {
                 SizedBox(
                   width: itemWidth,
                   child: OneMetric(
-                    title: 'Sharpness',
-                    value: sharpness,
-                    valueColor: Colors.red,
-                    icon: Icons.shutter_speed,
-                    percent: _percentFromValue(sharpness),
+                    metric: Metric(
+                      title: 'Sharpness',
+                      value: sharpness,
+                      valueColor: Colors.red,
+                      icon: Icons.shutter_speed,
+                      percent: _percentFromValue(sharpness),
+                    )
                   ),
                 ),
                 SizedBox(
                   width: itemWidth,
                   child: OneMetric(
-                    title: 'Exposure',
-                    value: exposure,
-                    valueColor: Colors.lightBlue,
-                    icon: Icons.exposure,
-                    percent: _percentFromValue(exposure),
+                    metric: Metric(
+                      title: 'Exposure',
+                      value: exposure,
+                      valueColor: Colors.lightBlue,
+                      icon: Icons.exposure,
+                      percent: _percentFromValue(exposure),
+                    )
                   ),
                 ),
                 SizedBox(
                   width: itemWidth,
                   child: OneMetric(
-                    title: 'Motion',
-                    value: motion,
-                    valueColor: Colors.orangeAccent,
-                    icon: Icons.motion_photos_on,
-                    percent: _percentFromValue(motion),
+                    metric : Metric (
+                      title: 'Motion',
+                      value: motion,
+                      valueColor: Colors.orangeAccent,
+                      icon: Icons.motion_photos_on,
+                      percent: _percentFromValue(motion),
+                    )
                   ),
                 ),
                 SizedBox(
                   width: itemWidth,
                   child: OneMetric(
-                    title: 'FPS',
-                    value: fps,
-                    valueColor: Colors.greenAccent,
-                    icon: Icons.speed,
-                    percent: _percentFromValue(fps),
+                    metric: Metric(
+                      title: 'FPS',
+                      value: fps,
+                      valueColor: Colors.greenAccent,
+                      icon: Icons.speed,
+                      percent: _percentFromValue(fps),
+                    )
                   ),
                 ),
               ],

@@ -1,20 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:smart_frame_gate/models/metric.dart';
 
 class OneMetric extends StatelessWidget {
   const OneMetric({
     super.key,
-    required this.title,
-    required this.value,
-    required this.valueColor,
-    required this.percent,
-    this.icon,
+    required this.metric,
   });
+  final Metric metric;
 
-  final String title;
-  final double value;
-  final Color valueColor;
-  final double percent;
-  final IconData? icon;
+
 
   @override
   Widget build(BuildContext context) {
@@ -25,22 +19,22 @@ class OneMetric extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
         child: Row(
           children: [
-            if (icon != null)
+            if (metric.icon != null)
               Container(
                 decoration: BoxDecoration(
-                  color: valueColor.withValues(alpha: 0.12),
+                  color: metric.valueColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 padding: const EdgeInsets.all(8),
-                child: Icon(icon, color: valueColor, size: 20),
+                child: Icon(metric.icon, color: metric.valueColor, size: 20),
               ),
-            if (icon != null) const SizedBox(width: 12),
+            if (metric.icon != null) const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    title,
+                    metric.title,
                     style: const TextStyle(
                       color: Colors.grey,
                       fontWeight: FontWeight.bold,
@@ -49,13 +43,13 @@ class OneMetric extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: value),
+                    tween: Tween(begin: 0, end: metric.value),
                     duration: const Duration(milliseconds: 600),
                     builder: (context, animatedValue, _) {
                       return Text(
                         animatedValue.toStringAsFixed(2),
                         style: TextStyle(
-                          color: valueColor,
+                          color: metric.valueColor,
                           fontWeight: FontWeight.bold,
                           fontSize: 18,
                         ),
@@ -66,10 +60,10 @@ class OneMetric extends StatelessWidget {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(6),
                     child: LinearProgressIndicator(
-                      value: percent.clamp(0.0, 1.0),
+                      value: metric.percent.clamp(0.0, 1.0),
                       minHeight: 6,
-                      color: valueColor,
-                      backgroundColor: valueColor.withValues(alpha: 0.12),
+                      color: metric.valueColor,
+                      backgroundColor: metric.valueColor.withValues(alpha: 0.12),
                     ),
                   ),
                 ],
