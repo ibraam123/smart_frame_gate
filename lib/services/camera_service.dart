@@ -1,17 +1,19 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-
 import 'package:camera/camera.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
-
-import 'models/best_frame.dart';
-import 'models/frame_metrics.dart';
+import '../models/best_frame.dart';
+import '../models/frame_metrics.dart';
 
 class CameraService {
   CameraController? _controller;
   List<CameraDescription>? _cameras;
+
+
+  bool _isBufferOverload = false;
+
 
   // Frame analysis
   img.Image? _previousImage;
@@ -42,6 +44,73 @@ class CameraService {
   bool get isInitialized => _isInitialized;
   CameraController? get controller => _controller;
   bool get isStreamActive => _isStreamActive;
+
+
+
+  Future<void> _onImageFrame(CameraImage image) async {
+    // Skip if not active or already processing
+    if (!_isStreamActive || _isProcessing || _isBufferOverload) {
+      return;
+    }
+
+    _isProcessing = true;
+
+    try {
+      final metrics = await _analyzeFrame(image);
+      if (metrics != null) {
+        // Add to stream if we have listeners and stream is open
+        if (!_metricsController.isClosed && _isStreamActive) {
+          _metricsController.add(metrics);
+        }
+
+        if (_isStreamActive) {
+          _updateBestFrames(metrics, image);
+
+          // Check if frame is accepted and add to accepted frames
+          if (metrics.isAccepted) {
+            _updateAcceptedFrames(metrics, image);
+          }
+        }
+      }
+    } catch (e) {
+      print('Error processing frame: $e');
+      // Set buffer overload flag
+      _isBufferOverload = true;
+      // Try to recover
+      await _recoverFromBufferOverload();
+    } finally {
+      _isProcessing = false;
+    }
+  }
+
+  Future<void> _recoverFromBufferOverload() async {
+    print('Recovering from buffer overload...');
+    await _safeStopCaptureSession();
+    await Future.delayed(const Duration(seconds: 1));
+    _isBufferOverload = false;
+  }
+
+// Also update the convertImage method to be more efficient:
+  Future<img.Image?> _convertImage(CameraImage image) async {
+    try {
+      if (!_isStreamActive) return null;
+
+      // Add rate limiting - don't process every frame
+      if (DateTime.now().millisecondsSinceEpoch % 2 != 0) {
+        return null;
+      }
+
+      if (Platform.isAndroid && image.format.group == ImageFormatGroup.yuv420) {
+        return _convertYUV420(image);
+      } else if (Platform.isIOS && image.format.group == ImageFormatGroup.bgra8888) {
+        return _convertBGRA8888(image);
+      }
+      return null;
+    } catch (e) {
+      print('Error converting image: $e');
+      return null;
+    }
+  }
 
   /// Initialize camera with back camera by default
   Future<void> initialize() async {
@@ -84,6 +153,11 @@ class CameraService {
       await initialize();
     }
 
+    if (_controller != null && _controller!.value.isStreamingImages) {
+      print('Already streaming images');
+      return;
+    }
+
     if (_isStreamActive) {
       print('Stream is already active');
       return;
@@ -102,6 +176,15 @@ class CameraService {
     });
 
     try {
+
+      await Future.delayed(const Duration(milliseconds: 100));
+
+      // Clear any existing stream first
+      if (_controller!.value.isStreamingImages) {
+        await _controller!.stopImageStream();
+        await Future.delayed(const Duration(milliseconds: 100));
+      }
+
       // Start analyzing frames
       await _controller!.startImageStream(_onImageFrame);
       print('Image stream started');
@@ -112,38 +195,6 @@ class CameraService {
     }
   }
 
-  /// Process each camera frame with better error handling
-  Future<void> _onImageFrame(CameraImage image) async {
-    // Skip if not active or already processing
-    if (!_isStreamActive || _isProcessing) {
-      return;
-    }
-
-    _isProcessing = true;
-
-    try {
-      final metrics = await _analyzeFrame(image);
-      if (metrics != null) {
-        // Add to stream if we have listeners and stream is open
-        if (!_metricsController.isClosed && _isStreamActive) {
-          _metricsController.add(metrics);
-        }
-
-        if (_isStreamActive) {
-          _updateBestFrames(metrics, image);
-
-          // Check if frame is accepted and add to accepted frames
-          if (metrics.isAccepted) {
-            _updateAcceptedFrames(metrics, image);
-          }
-        }
-      }
-    } catch (e) {
-      print('Error processing frame: $e');
-    } finally {
-      _isProcessing = false;
-    }
-  }
 
   /// Analyze frame and calculate quality metrics - Optimized version
   Future<FrameMetrics?> _analyzeFrame(CameraImage image) async {
@@ -354,22 +405,6 @@ class CameraService {
     return worstIndex;
   }
 
-  /// Convert CameraImage to img.Image format
-  Future<img.Image?> _convertImage(CameraImage image) async {
-    try {
-      if (!_isStreamActive) return null;
-
-      if (Platform.isAndroid && image.format.group == ImageFormatGroup.yuv420) {
-        return _convertYUV420(image);
-      } else if (Platform.isIOS && image.format.group == ImageFormatGroup.bgra8888) {
-        return _convertBGRA8888(image);
-      }
-      return null;
-    } catch (e) {
-      print('Error converting image: $e');
-      return null;
-    }
-  }
 
   /// Convert YUV420 format to RGB
   img.Image _convertYUV420(CameraImage image) {
@@ -431,6 +466,7 @@ class CameraService {
 
     _isStreamActive = false;
     _isProcessing = false;
+    _isBufferOverload = false;
 
     // Cancel timer first
     _captureTimer?.cancel();
@@ -438,8 +474,16 @@ class CameraService {
 
     try {
       // Check if controller exists and is streaming
-      if (_controller != null && _controller!.value.isStreamingImages) {
-        await _controller!.stopImageStream();
+      if (_controller != null) {
+        // Multiple attempts to stop the stream
+        for (int i = 0; i < 3; i++) {
+          if (_controller!.value.isStreamingImages) {
+            await _controller!.stopImageStream();
+            await Future.delayed(const Duration(milliseconds: 50));
+          } else {
+            break;
+          }
+        }
         print('Image stream stopped safely');
       }
     } catch (e) {
@@ -447,6 +491,9 @@ class CameraService {
     }
 
     _previousImage = null;
+
+    // Clear any pending frames
+    await Future.delayed(const Duration(milliseconds: 100));
 
     // Save frames
     await _saveBestFrames();
@@ -458,6 +505,38 @@ class CameraService {
     if (!_acceptedFramesController.isClosed) {
       _acceptedFramesController.add(List.unmodifiable(_acceptedFrames));
     }
+  }
+
+
+  // Add this method to the CameraService class to properly handle camera state before taking pictures
+
+  /// Prepare camera for photo capture (stops stream to avoid buffer issues)
+  Future<void> prepareForCapture() async {
+    if (_isStreamActive) {
+      _isStreamActive = false;
+      _isProcessing = false;
+
+      try {
+        // Stop image stream if active
+        if (_controller != null && _controller!.value.isStreamingImages) {
+          await _controller!.stopImageStream();
+
+          // Wait for buffer to clear
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
+
+        print('Camera prepared for capture');
+      } catch (e) {
+        print('Error preparing camera: $e');
+      }
+    }
+  }
+
+  /// Resume streaming after capture
+  Future<void> resumeAfterCapture() async {
+    // Optional: Resume streaming if needed
+    // Currently not needed as we don't auto-resume
+    print('Camera ready for next operation');
   }
 
   /// Stop capture session and save frames
