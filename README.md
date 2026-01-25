@@ -5,7 +5,7 @@
 - **Option B**: Scan Mode (Stabilized Capture Filter)
 
 ## 📱 Demo Video
-[![Demo Video](https://img.shields.io/badge/📺-Watch_Demo-red)](https://your-video-link-here.com)  
+[![Demo Video](https://img.shields.io/badge/📺-Watch_Demo-red)](https://drive.google.com/file/d/1lRfJDlYn6CXncbfzUJBO8BXmNPZw69M4/view)  
 *Screen recording showing both features working on a real device*
 
 ## ✨ Features
