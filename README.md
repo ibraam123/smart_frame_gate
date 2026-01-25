@@ -62,10 +62,10 @@ Permissions are automatically requested when needed.
 ## 📊 Performance Metrics
 
 ### Test Device
-- **Device**: Xiaomi Redmi Note 10 Pro
-- **OS**: Android 13
+- **Device**: Poco x3 NFC
+- **OS**: Android 12
 - **Processor**: Snapdragon 732G
-- **RAM**: 8GB
+- **RAM**: 16GB
 
 ### Performance Results
 | Metric | Value | Notes |
