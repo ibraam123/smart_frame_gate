@@ -49,8 +49,6 @@ Future<img.Image> processImageIsolate(Map<String, dynamic> params) async {
   }
 }
 
-// ========== HELPER FUNCTIONS ==========
-
 class _Rect {
   final int x, y, width, height;
   _Rect(this.x, this.y, this.width, this.height);
@@ -252,7 +250,9 @@ int _otsuThreshold(img.Image gray) {
   }
 
   int sum = 0;
-  for (int i = 0; i < 256; i++) sum += i * hist[i];
+  for (int i = 0; i < 256; i++) {
+    sum += i * hist[i];
+  }
 
   int sumB = 0;
   int wB = 0;

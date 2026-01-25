@@ -37,22 +37,24 @@ class CameraViewScanMode extends StatelessWidget {
           child: Stack(
             children: [
               // Camera Preview
-              cameraService.isInitialized
+              cameraService.cameraManager.isInitialized
                   ? SizedBox.expand(
                 child: FittedBox(
                   fit: BoxFit.cover,
                   child: SizedBox(
                     width: cameraService
+                        .cameraManager
                         .controller!
                         .value
                         .previewSize!
                         .width,
                     height: cameraService
+                        .cameraManager
                         .controller!
                         .value
                         .previewSize!
                         .height,
-                    child: CameraPreview(cameraService.controller!),
+                    child: CameraPreview(cameraService.cameraManager.controller!),
                   ),
                 ),
               )

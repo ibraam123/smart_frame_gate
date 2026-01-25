@@ -6,6 +6,10 @@ import '../constants.dart';
 import '../models/best_frame.dart';
 import '../models/frame_metrics.dart';
 import '../services/scan_service.dart';
+import '../services/smart_frame_service/camera_manger.dart';
+import '../services/smart_frame_service/frame_analyzer.dart';
+import '../services/smart_frame_service/frame_selector.dart';
+import '../services/smart_frame_service/image_converter.dart';
 import '../widgets/scan_mode/scan_mode_tab.dart';
 import '../widgets/smart_frame/smart_fram_tab.dart';
 
@@ -28,10 +32,30 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver, Single
   @override
   void initState() {
     super.initState();
-    _cameraService = CameraService();
+    WidgetsBinding.instance.addObserver(this);
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(_onTabChanged);
-    _initializeCamera();
+    _initializeCameraService();
+
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _initializeCamera(),
+    );
+  }
+
+  void _initializeCameraService() {
+    final cameraManager = CameraManager();
+    final imageConverter = ImageConverter();
+    final frameAnalyzer = FrameAnalyzer();
+    final frameSelector = FrameSelector(maxBestFrames: 10);
+
+    _cameraService = CameraService(
+      cameraManager: cameraManager,
+      imageConverter: imageConverter,
+      frameAnalyzer: frameAnalyzer,
+      frameSelector: frameSelector,
+      captureDuration: const Duration(seconds: 15),
+      acceptanceThreshold: 70.0,
+    );
   }
 
   Future<void> _initializeCamera() async {
@@ -63,7 +87,6 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver, Single
         }
       });
 
-      // Listen to accepted frames count
       _acceptedFramesSubscription?.cancel();
       _acceptedFramesSubscription =
           _cameraService.acceptedFramesStream.listen((acceptedFrames) {

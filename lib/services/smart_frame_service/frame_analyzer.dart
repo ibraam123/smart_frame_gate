@@ -1,43 +1,26 @@
-
-/*
-import 'test_codes/camera_config.dart';
-import 'package:image/image.dart' as img;
 import 'dart:math' as math;
+import 'package:image/image.dart' as img;
+import '../../models/frame_metrics.dart';
 
-import 'camera_errors.dart';
-import 'models/frame_metrics.dart';
 class FrameAnalyzer {
-  final CameraServiceConfig config;
   img.Image? _previousImage;
-  final math.Random _random = math.Random();
 
-  FrameAnalyzer({required this.config});
+  Future<FrameMetrics> analyze(img.Image image, {double acceptanceThreshold = 70.0}) async {
+    final sharpness = _calculateSharpness(image);
+    final exposure = _calculateExposure(image);
+    final motion = _calculateMotion(image);
 
-  Future<FrameMetrics> analyze(img.Image image) async {
-    try {
-      final sharpness = _calculateSharpness(image);
-      final exposure = _calculateExposure(image);
-      final motion = _calculateMotion(image);
+    final overallScore =
+        (sharpness * 0.4) + (exposure * 0.3) + ((100 - motion) * 0.3);
 
-      final overallScore = _calculateOverallScore(
-        sharpness: sharpness,
-        exposure: exposure,
-        motion: motion,
-      );
-
-      return FrameMetrics(
-        sharpness: sharpness,
-        exposure: exposure,
-        motion: motion,
-        overallScore: overallScore,
-        timestamp: DateTime.now(),
-      );
-    } catch (e, stackTrace) {
-      throw ImageProcessingError(
-        'Frame analysis failed: ${e.toString()}',
-        stackTrace: stackTrace,
-      );
-    }
+    return FrameMetrics(
+      sharpness: sharpness,
+      exposure: exposure,
+      motion: motion,
+      overallScore: overallScore,
+      timestamp: DateTime.now(),
+      acceptanceThreshold: acceptanceThreshold,
+    );
   }
 
   double _calculateSharpness(img.Image image) {
@@ -49,10 +32,11 @@ class FrameAnalyzer {
 
     final gray = img.grayscale(image);
     double totalGradient = 0.0;
+    final random = math.Random();
 
     for (int i = 0; i < sampleCount; i++) {
-      final x = _random.nextInt(width - 2) + 1;
-      final y = _random.nextInt(height - 2) + 1;
+      final x = random.nextInt(width - 2) + 1;
+      final y = random.nextInt(height - 2) + 1;
 
       final center = gray.getPixel(x, y).r.toDouble();
       final right = gray.getPixel(x + 1, y).r.toDouble();
@@ -76,10 +60,11 @@ class FrameAnalyzer {
 
     if (pixelCount == 0) return 0.0;
 
+    final random = math.Random();
     double totalLuminance = 0.0;
 
     for (int i = 0; i < sampleCount; i++) {
-      final index = _random.nextInt(pixelCount) * 4;
+      final index = random.nextInt(pixelCount) * 4;
       final r = bytes[index];
       final g = bytes[index + 1];
       final b = bytes[index + 2];
@@ -95,7 +80,7 @@ class FrameAnalyzer {
 
   double _calculateMotion(img.Image image) {
     if (_previousImage == null) {
-      _previousImage = img.Image.from(image); // Copy, don't reference
+      _previousImage = image;
       return 0.0;
     }
 
@@ -106,35 +91,25 @@ class FrameAnalyzer {
 
     if (pixelCount == 0) return 0.0;
 
+    final random = math.Random();
     double totalDiff = 0.0;
 
     for (int i = 0; i < sampleCount; i++) {
-      final index = _random.nextInt(pixelCount) * 4;
+      final index = random.nextInt(pixelCount) * 4;
       final diff = ((bytes1[index] - bytes2[index]).abs() +
           (bytes1[index + 1] - bytes2[index + 1]).abs() +
           (bytes1[index + 2] - bytes2[index + 2]).abs()) / 3.0;
       totalDiff += diff;
     }
 
-    // Update previous image with a copy
-    _previousImage = img.Image.from(image);
+    _previousImage = image;
 
     final avgDiff = totalDiff / sampleCount;
     final motionScore = (avgDiff / 2.55).clamp(0.0, 100.0);
     return motionScore;
   }
 
-  double _calculateOverallScore({
-    required double sharpness,
-    required double exposure,
-    required double motion,
-  }) {
-    return (sharpness * config.sharpnessWeight) +
-        (exposure * config.exposureWeight) +
-        ((100 - motion) * config.motionWeight);
-  }
-
   void dispose() {
     _previousImage = null;
   }
-}*/
+}

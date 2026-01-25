@@ -1,38 +1,20 @@
-/*
 import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:image/image.dart' as img;
 
-import 'camera_errors.dart';
-
-abstract class ImageConverter {
-  Future<img.Image?> convert(CameraImage image);
-}
-
-class PlatformImageConverter implements ImageConverter {
-  static const int _frameSkipRate = 2; // Process every 2nd frame
-
-  @override
+class ImageConverter {
   Future<img.Image?> convert(CameraImage image) async {
     try {
-      // Rate limiting
-      if (DateTime.now().millisecondsSinceEpoch % _frameSkipRate != 0) {
-        return null;
-      }
-
       if (Platform.isAndroid && image.format.group == ImageFormatGroup.yuv420) {
         return _convertYUV420(image);
       } else if (Platform.isIOS &&
           image.format.group == ImageFormatGroup.bgra8888) {
         return _convertBGRA8888(image);
       }
-
       return null;
-    } catch (e, stackTrace) {
-      throw ImageProcessingError(
-        'Failed to convert image: ${e.toString()}',
-        stackTrace: stackTrace,
-      );
+    } catch (e) {
+      print('Error converting image: $e');
+      return null;
     }
   }
 
@@ -86,5 +68,3 @@ class PlatformImageConverter implements ImageConverter {
     return converted;
   }
 }
-
-*/

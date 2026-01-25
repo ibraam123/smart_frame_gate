@@ -10,7 +10,7 @@ class CustomCameraPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!cameraService.isInitialized) {
+    if (!cameraService.cameraManager.isInitialized) {
       return Container(
         height: height,
         width: double.infinity,
@@ -28,7 +28,7 @@ class CustomCameraPreview extends StatelessWidget {
       child: SizedBox(
         height: 300,
         width: double.infinity,
-        child: CameraPreview(cameraService.controller!),
+        child: CameraPreview(cameraService.cameraManager.controller!),
       ),
     );
   }

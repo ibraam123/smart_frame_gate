@@ -7,7 +7,7 @@ import 'package:smart_frame_gate/widgets/scan_mode/scan_result_view.dart';
 import '../../helpers/custom_snackbar.dart';
 import '../../models/document_scan_options.dart';
 import '../../services/camera_service.dart';
-import '../../services/image_processing_isolate.dart';
+import '../../helpers/image_processing_isolate.dart';
 import '../../services/scan_service.dart';
 import 'package:image/image.dart' as img;
 
@@ -38,7 +38,10 @@ class ScanModeTabState extends State<ScanModeTab>
   bool get wantKeepAlive => true;
 
   Future<void> _captureAndProcess() async {
-    if (_isProcessing || !widget.cameraService.isInitialized) return;
+    if (_isProcessing || !widget.cameraService.cameraManager.
+        isInitialized) {
+      return;
+    }
 
     setState(() {
       _isProcessing = true;
@@ -57,12 +60,14 @@ class ScanModeTabState extends State<ScanModeTab>
       await Future.delayed(const Duration(milliseconds: 800));
 
       // Verify camera is ready
-      if (!widget.cameraService.controller!.value.isInitialized) {
+      if (!widget.cameraService.
+          cameraManager.controller!.value.isInitialized) {
         throw Exception('Camera not ready');
       }
 
       // Capture the image
-      final image = await widget.cameraService.controller!.takePicture();
+      final image = await widget.cameraService.cameraManager
+          .controller!.takePicture();
 
       if (mounted) {
         setState(() {
